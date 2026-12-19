@@ -1,133 +1,279 @@
-# vinext-starter
+<div align="center">
 
-A clean full-stack starter running on [vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and Drizzle support.
+<img src="public/sleigh.webp" width="225" alt="Santa waving from a sleigh pulled by two reindeer">
 
-## Prerequisites
+# Hello Santa
 
-- Node.js `>=22.13.0`
-- Portable: Windows, macOS, or Linux; no Bash required
-- Managed Linux: managed Linux runtime with Bash, `flock`, `curl`, `sha256sum`, and GNU `timeout`
-- Git and `tar` (including Windows `tar.exe`) are required for publishing; portable publication does not require Bash
+**Two strangers, five gifts, one Secret Santa match.**
 
-## Sites Lifecycle
+[Play Hello Santa](https://hello-santa-snowfall.wakingdream256.chatgpt.site/) · [Workflow](#the-five-gifts) · [Matching](#how-the-draw-works) · [Chat](#two-way-chat) · [Run locally](#run-locally)
 
-The Sites initializer copies the shared starter and selects managed-linux only when `SITES_MANAGED_LINUX_CONTAINER=1`; otherwise it selects portable. It saves the selection only in ignored `.sites-runtime/execution-profile.json`. Both profiles copy/configure first, then use the plugin's separate `install-dependencies.mjs` step to measure installation independently. Edit source under `app/` and follow the Sites skill for installation, preview, builds, and publishing.
+</div>
 
-Run `node <plugin-root>/scripts/configure-execution-profile.mjs` only when the profile is unknown for the current checkout and environment. Profile changes do not alter tracked source or require reinstalling otherwise-valid dependencies; restart an existing preview to use the new selection. Do not commit or upload `.sites-runtime/`.
+Hello Santa pairs people from one shared pool. Choose your interests and free time, meet a mystery partner, and answer five Christmas questions separately. Once both sets of answers arrive, Santa gives you a recommendation and you can open a private conversation.
 
-This starter does not use `wrangler.jsonc`.
+> **Trying it alone?** Open the site in two separate browser profiles or on two devices. Two tabs in the same profile share a session. With only one participant, the draw waits for someone else to join.
 
-Publish archives outside the source checkout or under its ignored `outputs/` directory. Local `.env*`, `.dev.vars*`, TypeScript build state, and tool runtime directories are ignored; keep the hosting manifest, migrations, and authored scripts in source control.
+## The five gifts
 
-`install:ci` runs `npm ci` once against the shared lockfile, disables parent-workspace discovery, and includes required dev/optional dependencies despite production/omit settings. Sharp defaults to prebuilt binaries unless explicitly configured otherwise. Do not overlap installers.
-
-- **Portable:** Preserve host HOME, npm cache, registry, proxy, temporary paths, retry/concurrency settings, and lifecycle-script policy. Use `--prefer-offline --no-audit --no-fund`.
-- **Managed Linux:** Use the existing project-local HOME/cache/tmp setup and Linux install lock, tarball preflight, and timeout. Restore the image-seeded npm cache only when its lockfile hash matches; retain network fallback. Builds keep their existing timeout. These helpers are not invoked by the portable profile.
-
-`scripts/sites-env.mjs` preserves the caller's HOME, npm cache, proxy, XDG, and temporary-directory configuration while defaulting Wrangler and Miniflare state to the checkout. If npm reports an unwritable cache, select a writable path with `npm_config_cache` for that install. The `dev` and `start` scripts also keep Wrangler logs inside the checkout. Generated `.sites-runtime/` and `.wrangler/` directories are disposable and ignored by Git.
-
-On portable, `npm run dev` uses `vinext dev` with HMR, starting at port 5173. Vinext records the running server in ignored `.vinext/` state, rejects an ordinary duplicate launch, and recovers stale state after a stopped process; exactly simultaneous starts can race. Pass `--port <port>` or `--hostname <host>` after `npm run dev --` when needed; keep portable previews on loopback.
-
-For managed Linux browser QA, follow the Sites skill's managed preview reference. The daemon runs the project's Vite dev script with `--host 0.0.0.0 --port 4173 --strictPort`; use the CLI's returned URL. The ignored local profile survives the daemon's cleared environment.
-
-The portable profile simulates ChatGPT sign-in only for loopback development requests. Visit `/signin-with-chatgpt?return_to=/` to sign in as `local_seedy` (`seedy@sites.test`, display name `Seedy`) and `/signout-with-chatgpt?return_to=/` to sign out. The development cookie preserves that identity across server restarts. Mock auth is disabled in the managed-linux profile and is not included in production builds; hosted authentication remains dispatch-owned.
-
-The Worker uses `vinext/server/fetch-handler`, including Vinext's config-aware image handling. After building, `npm start` runs that Worker locally through Wrangler on `127.0.0.1`, sharing `.wrangler/state` with dev preview and local D1 migrations; it does not deploy the site or simulate sign-in. Use the URL printed by the server. Pass `npm start -- --port <port>` to select a different built-preview port.
-
-Local previews use Miniflare's placeholder `Request.cf` metadata without a network lookup. Set `CLOUDFLARE_CF_FETCH_ENABLED=true` to opt into fetching preview metadata; this setting does not change hosted request metadata.
-
-Local tool usage metrics are disabled by default. Set `WRANGLER_SEND_METRICS=true` to opt in.
-
-## Included Shape
-
-- edit site code under `app/`
-- `app/chatgpt-auth.ts` provides optional dispatch-owned ChatGPT sign-in helpers
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `worker/index.ts` is the production Worker entrypoint and preserves request-scoped connector bindings
-- `scripts/vite/` contains the maintained Vite integrations and the vendored Sites plugin license
-- `scripts/connector-preview/` contains the local connector preview Worker and session helpers
-- the remaining `scripts/` files select execution profiles and run installation, development, and builds; the plugin's helpers orchestrate the Sites lifecycle
-- `dist/` contains generated deployment output; `.vinext/`, `.wrangler/`, and `.sites-runtime/` contain ignored local tool state
-- `db/index.ts` reads the D1 binding from the Cloudflare Worker environment
-- `db/schema.ts` starts intentionally empty
-- `@cloudflare/workers-types` provides Worker types; `cloudflare-env.d.ts` declares optional `DB`/`BUCKET` bindings—update these declarations if binding names change
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-Signed-in visitors receive both `oai-authenticated-user-id` and `oai-authenticated-user-email`. Private Sites require every visitor to sign in; public Sites may also have anonymous visitors, for whom neither header is present.
-
-The user ID is stable for the same user on the same Site and different across Sites. Use it as the durable user key; use email and name for display or contact purposes.
-
-SIWC-authenticated workspace sites may also receive `oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty `name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by `oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get("oai-authenticated-user-id");
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```mermaid
+flowchart TD
+    A["Gift 1 · Choose hobbies"] --> B["Gift 2 · Gender, course and free time"]
+    B --> C["Join the shared draw"]
+    C --> D{"Another participant available?"}
+    D -->|No| E["Wait or copy the invite link"]
+    E -->|Check again| D
+    D -->|Yes| F["Gift 3 · Meet your mystery partner"]
+    F --> G["Answer five questions"]
+    G --> H{"Both players finished?"}
+    H -->|No| I["Keep answers hidden and wait"]
+    I -->|Check again| H
+    H -->|Yes| J["Gift 4 · Read Santa's recommendation"]
+    J --> K["Gift 5 · Open private chat"]
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+| Gift | What you do | What your partner sees |
+| --- | --- | --- |
+| 1 · Interests | Pick hobbies or enter your own, up to 15 total | Your interests after pairing |
+| 2 · Preferences | Select gender and at least one time slot in IST. Course is optional | Your gender selection, including “Prefer not to say” |
+| 3 · Game | Choose between two options for each of five questions | No individual answers |
+| 4 · Result | See how often you agreed and read Santa’s suggestion | The same result |
+| 5 · Chat | Send messages or leave the match | Messages you send |
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs optional or required ChatGPT sign-in:
+## How the draw works
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use the returned `userId` as the stable user key for user-owned records; do not use email as a durable identifier.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send anonymous visitors through Sign in with ChatGPT.
-- In a Server Component, start sign-in with `<a href={chatGPTSignInPath(returnTo)} target="_top">`. The auth helper module is server-only; do not import it into a Client Component.
-- Do not use `fetch`, XHR, a client-side router, or a framework link that can prefetch the sign-in route. SIWC must start as a top-level navigation.
-- Never request the AuthAPI authorization endpoint directly. The dispatch-owned `/signin-with-chatgpt` route must start the SIWC flow.
-- Use `chatGPTSignOutPath(returnTo)` for browser sign-out links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because they depend on per-request identity headers.
+The draw runs when a waiting browser checks for a match. Each candidate gets a preference score plus a random bonus. This gives people with common interests better odds while keeping the result unpredictable.
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the OAuth cookies, and identity header injection. Do not implement app routes for those reserved paths. Routes that do not import and call the helper remain anonymous-compatible.
+```mermaid
+flowchart TD
+    A["Waiting player checks in"] --> B["Sample up to 80 other unpaired players active in the last 45 seconds"]
+    B --> C{"Any candidates?"}
+    C -->|No| D["Stay in search"]
+    C -->|Yes| E["Calculate preference points for each candidate"]
+    E --> F["Add a random bonus from 0 to under 35"]
+    F --> G["Select the highest total"]
+    G --> H{"Both players still unpaired?"}
+    H -->|Yes| I["Assign the same pair ID to both players"]
+    H -->|No| J["Read the latest pairing state"]
+    J --> K{"Already paired?"}
+    K -->|No| D
+    K -->|Yes| L["Show the match"]
+    I --> L
+```
 
-SIWC establishes identity only; it does not prove workspace membership. Use the Sites hosting platform's access policy controls for workspace-wide restrictions, or enforce explicit server-side membership or allowlist checks.
+Gender is a display choice. It does not influence ranking. The server compares interests without regard to case and counts each shared interest once. A matching course earns points only when both course entries are nonempty and match after trimming and lowercasing.
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write actions tied to the current ChatGPT user. Leave public content anonymous.
+### Where the points come from
 
-## Local D1 migrations
+| Input | Rule | Maximum |
+| --- | --- | ---: |
+| Shared interests | 10 points each, up to 3 | 30 |
+| Overlapping free times | 8 points each, up to 2 | 16 |
+| Same course | 4 points once | 4 |
+| **Preference subtotal** | **Used in both calculations** | **50** |
+| Matching game answers | 10 points each, up to 5 | 50 |
+| **Final score** | **Preferences plus game answers** | **100** |
 
-For a D1-backed local preview, generate SQL with `npm run db:generate`. Build once through the Sites skill's build entrypoint (or `npm run build` for standalone use) to generate `dist/server/wrangler.json`, rebuilding if bindings change. From the project root, apply each pending migration in order:
+```mermaid
+pie showData
+    title Maximum contribution to the final score
+    "Game answers" : 50
+    "Shared interests" : 30
+    "Shared free time" : 16
+    "Same course" : 4
+```
+
+The chart shows the scoring rules, not participant statistics. The random bonus affects the draw only. It drops out before Santa calculates the final recommendation.
+
+### Worked example
+
+Two players share singing and photography, are both free in the evening, study different subjects and agree on four questions.
+
+```text
+Shared hobbies    2 × 10   ██████████             20
+Shared time       1 ×  8   ████                    8
+Same course       0 ×  4                           0
+Game answers      4 × 10   ████████████████████   40
+                          ──────────────────────────
+Total                                             68 / 100
+```
+
+```mermaid
+flowchart LR
+    A["Final score"] --> B{"60 or more?"}
+    B -->|Yes| C["A merry match!"]
+    B -->|No| D{"35 or more?"}
+    D -->|Yes| E["Worth a chat!"]
+    D -->|No| F["A surprise pairing"]
+    C --> G["Chat available"]
+    E --> G
+    F --> G
+```
+
+At **68 points**, both players see **A merry match!** The recommendation is a conversation starter. Every pairing can open chat once both players finish the game.
+
+## Two-way chat
+
+The browser checks for updates about every four seconds during matching and every 2.3 seconds in an open, visible chat. Either person can send the first message after opening chat. The other person can read it when they open theirs.
+
+```mermaid
+sequenceDiagram
+    participant A as Player A
+    participant S as Santa API
+    participant DB as Cloudflare D1
+    participant B as Player B
+    A->>S: Submit five answers
+    S->>DB: Save A's first submission
+    S-->>A: Waiting for partner
+    B->>S: Submit five answers
+    S->>DB: Save B's answers and read the pair
+    S-->>B: Recommendation and agreement count
+    A->>S: Check for updates
+    S-->>A: Same recommendation
+    A->>S: Open chat and send a greeting
+    S->>DB: Store message for this pair
+    B->>S: Open chat
+    S-->>B: Show A's greeting
+    B->>S: Send a reply
+    S->>DB: Store the reply
+    A->>S: Check for messages
+    S-->>A: Show B's reply
+```
+
+- Each message can contain up to **500 characters**. The server enforces a **600 ms** gap between sends by the same player in a pair.
+- Chat displays the latest **100 messages** in chronological order. Older messages can still exist in storage.
+- The partner-ready flag means the other person opened chat. It does not establish that they are currently online.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Client["Browser"]
+        UI["React and TypeScript"]
+        FX["Three.js sleigh and CSS gift animations"]
+        KEY["Local storage session key"]
+        UI --> FX
+        UI --> KEY
+    end
+    subgraph Server["Cloudflare Worker"]
+        API["POST /api"]
+        VALID["Session lookup and input validation"]
+        MATCH["Pairing and scoring"]
+        CHAT["Pair-scoped messages"]
+        API --> VALID
+        VALID --> MATCH
+        VALID --> CHAT
+    end
+    UI -->|JSON| API
+    MATCH --> DB[("Cloudflare D1")]
+    CHAT --> DB
+```
+
+[Vinext and Vite](vite.config.ts) build the React application and Worker. [Ride.tsx](app/Ride.tsx) animates the sleigh, Santa’s arm and the reindeer. The painted sleigh takes over when WebGL is unavailable or reduced motion is enabled. [The stylesheet](app/globals.css) controls the snow, gift lid and transitions.
+
+### Database relationships
+
+```mermaid
+erDiagram
+    PLAYERS ||--o{ MESSAGES : sends
+    PLAYERS {
+        text id PK
+        text room
+        text gender
+        text interests
+        text course
+        text slots
+        integer active
+        text pair
+        text answers
+        integer ready
+    }
+    MESSAGES {
+        integer id PK
+        text pair
+        text sender
+        text body
+        integer sent
+    }
+```
+
+Two matched player rows share a `pair` value. Each message carries that same value and the sender’s player ID. The relationship is enforced by the application. There is no separate pairs table or declared foreign key. See [schema](db/schema.ts) and [migration](drizzle/0000_silly_violations.sql).
+
+### Session and privacy boundaries
+
+- The browser stores a random UUID under `helloSantaKey`. The server derives a player ID from its SHA-256 digest. Treat the original key as private.
+- Only gender and interests appear in the partner profile. The API also sends the pair’s score and agreement count after the quiz. Keep personal details out of custom hobbies and messages.
+- The server stores preferences, answers and chat text. Chat is restricted to the pair in the app and is not end-to-end encrypted.
+- **Leave match** removes both player records and their messages. Closing a tab does not delete them. The 45-second activity window controls eligibility for new matches, not data retention.
+
+### API guide
+
+All actions use `POST /api` with a JSON body containing `key` and `action`. The [route handler](app/api/route.ts) determines the caller’s pair from the session.
+
+| Action | Additional fields | Effect |
+| --- | --- | --- |
+| `join` | `gender`, `interests`, `course`, `slots` | Join the pool. Send an empty string for an omitted course. |
+| `resume` / `poll` | None | Recover the current stage or attempt a draw while waiting |
+| `answer` | `answers` | Store the first five-element array of zeroes and ones |
+| `chat` | None | Open chat after both submissions |
+| `send` | `text` | Send a message from an open chat |
+| `leave` | None | Cancel a search or end the pairing for both participants |
+
+## Project tree
+
+```text
+Hello-Santa/
+├── app/
+│   ├── page.tsx             Five gifts, game, polling and chat
+│   ├── Ride.tsx             3D sleigh and reindeer
+│   ├── shared.ts            Quiz questions and profile options
+│   ├── globals.css          Snowfall, gift animation and responsive layouts
+│   ├── layout.tsx           Page title and metadata
+│   └── api/
+│       └── route.ts         Matching, validation, scoring and messages
+├── db/
+│   ├── schema.ts            Drizzle table definitions and indexes
+│   └── index.ts             D1 database helper
+├── drizzle/                 SQL migrations and snapshots
+├── public/                  Village, sleigh, fonts and favicon
+├── worker/index.ts          Production request handler
+├── scripts/                 Build, preview and runtime helpers
+├── .openai/hosting.json     Hosting configuration and DB binding
+├── vite.config.ts           Build configuration
+└── package.json             Dependencies and scripts
+```
+
+## Run locally
+
+Use Node.js **22.13.0 or newer**, npm and Git. The following commands build the Worker configuration and initialize an empty local D1 database.
 
 ```sh
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_example.sql
+git clone https://github.com/shashanktyagi093-ux/Hello-Santa.git
+cd Hello-Santa
+npm ci
+npm run build
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_silly_violations.sql
+npm run dev
 ```
 
-Replace the filename with the pending migration and `DB` with your D1 binding name if different. Use `.wrangler/state`, not `.wrangler/state/v3`; Wrangler adds the versioned directories. Do not replay migrations already applied locally. This updates only the preview database; publishing applies production migrations separately.
+Open the local address printed by the server. Apply the initial SQL file once per fresh database. Local development and the built preview share `.wrangler/state`. Hosted data stays separate.
 
-## Diagnostic Commands
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start development with hot reload |
+| `npx tsc --noEmit` | Check TypeScript |
+| `npm run db:generate` | Generate a migration after editing the schema |
+| `npm run build` | Build the client and Worker |
+| `npm start` | Preview the built Worker locally |
 
-- `npm run install:ci`: perform the one locked dependency install
-- `npm run dev`: start the Vite/Vinext development server
-- `npm run build`: build the deployable Sites artifact
-- `npm run start`: preview the built Worker locally with D1/R2 support
-- `npm run db:generate`: generate Drizzle migrations after schema changes
+## Test the complete flow
 
-When using the Sites plugin, follow its skill instructions for installation, builds, and publishing. These npm commands remain available for standalone use.
+Use two independent browser profiles against the same local server.
 
-The portable build runs Vinext directly without a host `timeout` command. The managed-linux build uses `scripts/build-verified.sh` and its existing `SITES_BUILD_TIMEOUT` setting.
+1. Join from profile A. Confirm it waits and offers an invite link.
+2. Join from B with one shared hobby. Verify that neither side sees the other’s course or schedule.
+3. Finish the quiz in A first. Check that A waits until B finishes.
+4. Compare the two recommendations. Open chat and exchange messages in both directions.
+5. Refresh one profile to check session recovery. Leave the match in the other and confirm the conversation closes on the next update.
 
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+[Back to the live site](https://hello-santa-snowfall.wakingdream256.chatgpt.site/)
