@@ -1,0 +1,1 @@
+Hello Santa pairs participants in a single public draw. Only gender and interests are shared. Course and free time inform suggestions. A mutual quiz leads to a recommendation and anonymous chat. Participants can leave at any point.
